@@ -1,4 +1,6 @@
 """Minimal Promptly JSON API. Run with python backend/server.py."""
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -195,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         return token
 
     def template(self, db, ident):
-        return db.execute('SELECT t.*, u.name AS author FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.id=?', (ident,)).fetchone()
+        return db.execute('SELECT t.*, u.name AS author, u.photo AS author_photo FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.id=?', (ident,)).fetchone()
 
     @staticmethod
     def research():
@@ -204,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def serialize(row):
-        fields = ('id', 'title', 'category', 'technique', 'description', 'prompt', 'result', 'conversion_type', 'author', 'created_at', 'updated_at')
+        fields = ('id', 'title', 'category', 'technique', 'description', 'prompt', 'result', 'conversion_type', 'author', 'author_photo', 'created_at', 'updated_at')
         return {**{key: row[key] for key in fields}, 'published': bool(row['published']), 'tools': json.loads(row['tools'])}
 
     def request_password_reset(self, data):
@@ -299,11 +301,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
                     raise APIError(400, 'Имя должно содержать от 1 до 80 символов')
                 photo = data.get('photo', user['photo'])
-                if not isinstance(photo, str) or len(photo) > 500 or (photo and not re.fullmatch(r'https://[^/\s<>]+[^\s<>]*', photo)):
-                    raise APIError(400, 'Укажите HTTPS-ссылку на фото')
+                if photo != user['photo'] and photo != '':
+                    if not isinstance(photo, str) or len(photo) > 125_000 or not photo.startswith('data:image/png;base64,'):
+                        raise APIError(400, 'Загрузите фото через форму профиля')
+                    try:
+                        image = base64.b64decode(photo.partition(',')[2], validate=True)
+                    except (binascii.Error, ValueError) as error:
+                        raise APIError(400, 'Файл изображения повреждён') from error
+                    png_header = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'
+                    if not image.startswith(png_header) or image[16:24] != (150).to_bytes(4, 'big') * 2:
+                        raise APIError(400, 'Фото должно иметь размер ровно 150×150 пикселей')
                 db.execute('UPDATE users SET name=?, photo=? WHERE id=?', (name.strip(), photo, user['id']))
                 updated = db.execute('SELECT id,name,email,photo FROM users WHERE id=?', (user['id'],)).fetchone()
                 return 200, {'user': dict(updated)}
+            if path == '/api/auth/account' and method == 'DELETE':
+                db.execute('BEGIN IMMEDIATE')
+                user = self.user(db)
+                db.execute('DELETE FROM users WHERE id=?', (user['id'],))
+                return 204, None
             if path == '/api/auth/password-reset/confirm' and method == 'POST':
                 return self.reset_password(db, self.body())
             if path == '/api/auth/logout' and method == 'POST':
@@ -311,13 +326,13 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute('DELETE FROM sessions WHERE token_hash=?', (token_hash(self.headers['Authorization'][7:]),))
                 return 204, None
             if path == '/api/templates' and method == 'GET':
-                rows = db.execute('SELECT t.*, u.name AS author FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.published=1 ORDER BY t.created_at DESC, t.id DESC').fetchall()
+                rows = db.execute('SELECT t.*, u.name AS author, u.photo AS author_photo FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.published=1 ORDER BY t.created_at DESC, t.id DESC').fetchall()
                 return 200, {'templates': [self.serialize(row) for row in rows]}
             if path == '/api/research' and method == 'GET':
                 return 200, {'research': self.research()}
             if path == '/api/favorites' and method == 'GET':
                 user = self.user(db)
-                rows = db.execute('SELECT t.*, u.name AS author FROM favorites f JOIN templates t ON t.id=f.template_id JOIN users u ON u.id=t.owner_id WHERE f.user_id=? AND t.published=1 ORDER BY f.created_at DESC, t.id', (user['id'],)).fetchall()
+                rows = db.execute('SELECT t.*, u.name AS author, u.photo AS author_photo FROM favorites f JOIN templates t ON t.id=f.template_id JOIN users u ON u.id=t.owner_id WHERE f.user_id=? AND t.published=1 ORDER BY f.created_at DESC, t.id', (user['id'],)).fetchall()
                 return 200, {'templates': [self.serialize(row) for row in rows]}
             favorite = re.fullmatch(r'/api/templates/([a-f0-9]{32})/favorite', path)
             if favorite and method in ('POST', 'DELETE'):
@@ -336,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {'favorite': False}
             if path == '/api/templates/mine' and method == 'GET':
                 user = self.user(db)
-                rows = db.execute('SELECT t.*, u.name AS author FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.owner_id=? ORDER BY t.created_at DESC, t.id DESC', (user['id'],)).fetchall()
+                rows = db.execute('SELECT t.*, u.name AS author, u.photo AS author_photo FROM templates t JOIN users u ON u.id=t.owner_id WHERE t.owner_id=? ORDER BY t.created_at DESC, t.id DESC', (user['id'],)).fetchall()
                 return 200, {'templates': [self.serialize(row) for row in rows]}
             if path == '/api/templates' and method == 'POST':
                 user = self.user(db)

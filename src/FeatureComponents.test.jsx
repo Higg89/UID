@@ -11,7 +11,10 @@ vi.mock('./api.js', () => ({
   request: vi.fn(),
 }));
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -56,6 +59,39 @@ describe('TemplateFields and CatalogFilters', () => {
 });
 
 describe('AccountForms', () => {
+  it('can remove an existing photo and rejects unsupported uploads', async () => {
+    const onProfile = vi.fn();
+    const user = { name: 'Анна', photo: 'https://example.com/photo.png' };
+    request.mockResolvedValue({ user: { ...user, photo: '' } });
+    render(<AccountForms mode="profile" user={user} onProfile={onProfile}/>);
+    fireEvent.change(screen.getByLabelText('Фото 150×150'), {
+      target: { files: [new File(['text'], 'photo.txt', { type: 'text/plain' })] },
+    });
+    expect(screen.getByRole('alert').textContent).toContain('PNG или JPEG');
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать фото' }));
+    expect(screen.queryByRole('img', { name: 'Фото профиля' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(onProfile).toHaveBeenCalledWith({ ...user, photo: '' }));
+    expect(request).toHaveBeenCalledWith('/auth/profile', { method: 'PATCH', body: { name: 'Анна', photo: '' } });
+  });
+
+  it('deletes an account after confirmation', async () => {
+    const onDelete = vi.fn();
+    request.mockResolvedValue({});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<AccountForms mode="profile" user={{ name: 'Анна' }} onDelete={onDelete}/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить аккаунт' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/auth/account', { method: 'DELETE' }));
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('does not delete the account without confirmation', async () => {
+    request.mockResolvedValue({});
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<AccountForms mode="profile" user={{ name: 'Анна' }} onDelete={vi.fn()}/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить аккаунт' }));
+    expect(request).not.toHaveBeenCalled();
+  });
   it('updates profile', async () => {
     const onProfile = vi.fn();
     request.mockResolvedValue({ user: { id: 1, name: 'Новое имя', email: 'a@b.test', photo: '' } });

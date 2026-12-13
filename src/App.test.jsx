@@ -271,7 +271,7 @@ describe('catalog interface', () => {
     expect(screen.queryByRole('button', { name: 'Разбор сложной темы' })).toBeNull();
   });
 
-  it('edits the name and photo URL from the header', async () => {
+  it('edits the profile name from the header', async () => {
     authenticated([]);
     request.mockImplementation(async (path, options = {}) => {
       if (path === '/auth/me') return { user };
@@ -282,10 +282,8 @@ describe('catalog interface', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Анна' }));
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Анна Петрова' } });
-    fireEvent.change(screen.getByLabelText('Ссылка на фото'), { target: { value: 'https://example.com/avatar.png' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Анна Петрова' }));
-    expect(screen.getByRole('img', { name: 'Фото профиля' }).getAttribute('src')).toBe('https://example.com/avatar.png');
+    expect(await screen.findByRole('button', { name: 'Анна Петрова' })).toBeTruthy();
   });
 
   it('wraps keyboard focus inside the detail dialog', async () => {
@@ -584,7 +582,8 @@ describe('authentication and template management', () => {
       screen.getByRole('heading', { name: /Мои шаблоны/ }),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Анна' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Выйти' }));
 
     await waitFor(() => {
       expect(setToken).toHaveBeenCalledWith(null);
@@ -627,7 +626,8 @@ describe('authentication and template management', () => {
     await screen.findByRole('button', { name: 'Анна' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Мои шаблоны' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Анна' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Выйти' }));
 
     expect((await screen.findByRole('status')).textContent).toContain(
       'Сервер недоступен',
