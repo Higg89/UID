@@ -10,3 +10,5 @@ services:
         value: 0.0.0.0
       - key: PROMPTLY_ORIGIN
         sync: false
+      - key: PROMPTLY_DB
+        value: /app/data/promptly.sqlite3

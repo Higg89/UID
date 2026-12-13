@@ -12,6 +12,7 @@ WORKDIR /app
 COPY --from=frontend /app/dist ./dist
 COPY backend ./backend
 ENV PROMPTLY_HOST=0.0.0.0
-ENV PROMPTLY_DB=/var/data/promptly.sqlite3
+RUN mkdir -p /app/data
+ENV PROMPTLY_DB=/app/data/promptly.sqlite3
 EXPOSE 10000
 CMD ["python", "backend/server.py"]
