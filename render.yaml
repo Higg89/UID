@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: promptly
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PROMPTLY_HOST
+        value: 0.0.0.0
+      - key: PROMPTLY_ORIGIN
+        sync: false

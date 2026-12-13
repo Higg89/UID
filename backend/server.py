@@ -4,6 +4,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -15,10 +16,11 @@ from contextlib import closing
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 
 DB = os.environ.get('PROMPTLY_DB', str(Path(__file__).with_name('promptly.sqlite3')))
 RESEARCH_FILE = Path(__file__).with_name('research.json')
+STATIC_ROOT = Path(__file__).parent.parent / 'dist'
 ORIGIN = os.environ.get('PROMPTLY_ORIGIN', 'http://localhost:5173')
 ITERATIONS = 310_000
 TOKEN_TTL = 7 * 24 * 60 * 60
@@ -152,6 +154,34 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if payload:
             self.wfile.write(payload)
+
+    def serve_frontend(self):
+        """Serve the Vite build and fall back to index.html for the SPA."""
+        relative = unquote(urlsplit(self.path).path).lstrip('/')
+        candidate = (STATIC_ROOT / relative).resolve()
+        root = STATIC_ROOT.resolve()
+        if root not in candidate.parents and candidate != root:
+            self.send_error(404)
+            return
+        if not candidate.is_file():
+            candidate = root / 'index.html'
+        if not candidate.is_file():
+            self.send_error(503, 'Frontend build is missing')
+            return
+        content = candidate.read_bytes()
+        self.send_response(200)
+        self.send_header('Content-Type', mimetypes.guess_type(candidate.name)[0] or 'application/octet-stream')
+        self.send_header('Content-Length', str(len(content)))
+        self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if candidate.parent != root else 'no-cache')
+        self.end_headers()
+        self.wfile.write(content)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == '/health' or path.startswith('/api/'):
+            self.handle_request()
+        else:
+            self.serve_frontend()
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -390,13 +420,13 @@ class Handler(BaseHTTPRequestHandler):
             self.log_error('Database or I/O error')
             self.respond(500, {'error': 'Внутренняя ошибка сервера'})
 
-    do_GET = do_POST = do_PATCH = do_DELETE = handle_request
+    do_POST = do_PATCH = do_DELETE = handle_request
 
 
 if __name__ == '__main__':
     init_db()
     host = os.environ.get('PROMPTLY_HOST', '127.0.0.1')
-    port = int(os.environ.get('PROMPTLY_PORT', '8000'))
+    port = int(os.environ.get('PORT', os.environ.get('PROMPTLY_PORT', '8000')))
     server = ThreadingHTTPServer ( (host, port), Handler)
     print(f'Promptly API: http://{host}:{port}', flush=True)
     server.serve_forever()
