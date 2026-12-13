@@ -6,7 +6,7 @@ test('регистрация и создание опубликованного 
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
   await page.getByLabel('Имя', { exact: true }).fill('Студент');
-  await page.getByLabel('Электронная почта').fill('student@example.com');
+  await page.getByLabel('Электронная почта').fill(`student-${crypto.randomUUID()}@example.com`);
   await page.getByLabel('Пароль').fill('password');
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
   await expect(page.getByRole('status')).toContainText('Вы вошли');
