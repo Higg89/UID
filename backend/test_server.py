@@ -6,6 +6,8 @@ import threading
 import unittest
 from contextlib import closing
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import server
 
@@ -41,6 +43,29 @@ class APITest(unittest.TestCase):
         conn.close()
         return response.status, json.loads(body) if body else None
 
+    def test_password_reset_revokes_sessions_and_can_only_be_used_once(self):
+        email = 'reset@example.com'
+        old_password = 'password1'
+        status, result = self.request('POST', '/api/auth/register', {'name': 'Reset', 'email': email, 'password': old_password})
+        self.assertEqual(status, 201)
+        session = result['token']
+        settings = {'PROMPTLY_SMTP_HOST': 'smtp.example.com', 'PROMPTLY_SMTP_FROM': 'sender@example.com',
+                    'PROMPTLY_SMTP_USER': '', 'PROMPTLY_PUBLIC_URL': 'https://example.com'}
+        with patch.dict(os.environ, settings), patch.object(server.smtplib, 'SMTP') as smtp:
+            status, message = self.request('POST', '/api/auth/password-reset', {'email': email})
+            self.assertEqual(status, 200)
+            self.assertEqual(self.request('POST', '/api/auth/password-reset', {'email': 'missing@example.com'}), (200, message))
+            send = smtp.return_value.__enter__.return_value.send_message
+            send.assert_called_once()
+            link = send.call_args.args[0].get_content().splitlines()[0].split()[-1]
+            token = parse_qs(urlsplit(link).fragment)['reset'][0]
+        body = {'token': token, 'password': 'new-password'}
+        self.assertEqual(self.request('POST', '/api/auth/password-reset/confirm', body)[0], 204)
+        self.assertEqual(self.request('POST', '/api/auth/password-reset/confirm', body)[0], 400)
+        self.assertEqual(self.request('GET', '/api/auth/me', token=session)[0], 401)
+        self.assertEqual(self.request('POST', '/api/auth/login', {'email': email, 'password': old_password})[0], 401)
+        self.assertEqual(self.request('POST', '/api/auth/login', {'email': email, 'password': body['password']})[0], 200)
+
     def test_complete_flow(self):
         status, result = self.request('POST', '/api/auth/register', {'name': 'Alice', 'email': 'alice@example.com', 'password': 'password1'})
         self.assertEqual(status, 201)
@@ -63,6 +88,10 @@ class APITest(unittest.TestCase):
         self.assertEqual(len(self.request('GET', '/api/templates/mine', token=alice)[1]['templates']), 1)
         self.assertEqual(self.request('PATCH', path, {'published': True}, alice)[0], 200)
         self.assertEqual(self.request('GET', path)[0], 200)
+        self.assertEqual(self.request('POST', path + '/favorite', token=bob)[0], 200)
+        self.assertEqual(self.request('PATCH', path, {'published': False}, alice)[0], 200)
+        self.assertEqual(self.request('GET', '/api/favorites', token=bob)[1]['templates'], [])
+        self.assertEqual(self.request('PATCH', path, {'published': True}, alice)[0], 200)
         self.assertTrue(any(item['id'] == ident for item in self.request('GET', '/api/templates')[1]['templates']))
         self.assertEqual(self.request('DELETE', path, token=bob)[0], 403)
         self.assertEqual(self.request('PATCH', path, {}, alice)[0], 400)

@@ -9,6 +9,10 @@ export function tokenizePrompt(value = '') {
   };
 
   for (const line of text.match(/[^\n]*\n|[^\n]+/g) || []) {
+    if (/^[ \t]*-{3,}[ \t]*\r?\n?$/.test(line)) {
+      add('operator', line);
+      continue;
+    }
     if (/^\s*##(?:\s|$)/.test(line)) {
       add('heading', line);
       continue;

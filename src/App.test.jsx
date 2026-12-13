@@ -240,6 +240,54 @@ describe('catalog interface', () => {
     expect(request).toHaveBeenCalledWith('/templates/1');
   });
 
+  it('saves and removes another author’s published template from favorites', async () => {
+    authenticated([]);
+    request.mockImplementation(async (path, options = {}) => {
+      if (path === '/auth/me') return { user };
+      if (path === '/templates/mine' || path === '/favorites') return { templates: [] };
+      if (path === '/templates/1/favorite') return { favorite: options.method === 'POST' };
+      return { templates: publicTemplates };
+    });
+    render(<App />);
+    await screen.findByRole('button', { name: 'Анна' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбор сложной темы' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'В избранное' }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'В избранное' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Убрать из избранного' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать из избранного' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'В избранное' })).toBeTruthy());
+  });
+
+  it('combines the tool and conversion filters', async () => {
+    const tagged = { ...publicTemplates[0], id: '4', title: 'Видео по изображению', tools: ['Veo'], conversion_type: 'img2vid' };
+    request.mockResolvedValue({ templates: [...publicTemplates, tagged] });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Видео по изображению' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Инструмент'), { target: { value: 'Veo' } });
+    fireEvent.change(screen.getByLabelText('Тип конвертации'), { target: { value: 'txt2txt' } });
+    expect(screen.queryByRole('button', { name: 'Видео по изображению' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Тип конвертации'), { target: { value: 'img2vid' } });
+    expect(screen.getByRole('button', { name: 'Видео по изображению' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Разбор сложной темы' })).toBeNull();
+  });
+
+  it('edits the name and photo URL from the header', async () => {
+    authenticated([]);
+    request.mockImplementation(async (path, options = {}) => {
+      if (path === '/auth/me') return { user };
+      if (path === '/auth/profile') return { user: { ...user, ...options.body } };
+      if (path === '/templates/mine' || path === '/favorites') return { templates: [] };
+      return { templates: publicTemplates };
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Анна' }));
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Анна Петрова' } });
+    fireEvent.change(screen.getByLabelText('Ссылка на фото'), { target: { value: 'https://example.com/avatar.png' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Анна Петрова' }));
+    expect(screen.getByRole('img', { name: 'Фото профиля' }).getAttribute('src')).toBe('https://example.com/avatar.png');
+  });
+
   it('wraps keyboard focus inside the detail dialog', async () => {
     vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
       { width: 1, height: 1 },

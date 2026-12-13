@@ -1,6 +1,16 @@
 import React, { useId, useRef } from 'react';
 import { tokenizePrompt } from './promptSyntax';
 
+const example = '## Задача\nОбъясни {{тема}} простыми словами.\n—\n+++Format\nОпределение → пример → вопрос для самопроверки.';
+const snippets = [
+  ['Заголовок', '## Заголовок\n'],
+  ['Переменная', '{{переменная}}'],
+  ['XML-тег', '<tag></tag>'],
+  ['Разделитель', '\n---\n'],
+  ['MetaGlyph', '∈ ∩ ∪ ¬ → ⊕'],
+  ['Формат', '+++Format'],
+];
+
 const styles = `
 .prompt-editor { position: relative; display: grid; min-height: 12rem; overflow: hidden; }
 .prompt-editor__overlay, .prompt-editor__input { grid-area: 1 / 1; box-sizing: border-box; width: 100%; height: 100%; min-height: 12rem; margin: 0; padding: .75rem; border: 1px solid #9ca3af; border-radius: .375rem; font: inherit; line-height: 1.5; letter-spacing: inherit; white-space: pre-wrap; overflow: auto; tab-size: 2; }
@@ -22,15 +32,33 @@ export default function PromptEditor({
 }) {
   const generatedId = useId();
   const overlayRef = useRef(null);
+  const inputRef = useRef(null);
   const inputId = id || `prompt-editor-${generatedId.replace(/:/g, '')}`;
   const descriptionId = description ? `${inputId}-description` : undefined;
   const tokens = tokenizePrompt(value);
+  function insert(text) {
+    const input = inputRef.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const next = `${value.slice(0, start)}${text}${value.slice(end)}`;
+    if (props.maxLength !== undefined && next.length > props.maxLength) return;
+    onChange?.(next);
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
 
   return (
     <div className={`prompt-editor-wrapper ${className}`}>
       <style>{styles}</style>
       <label htmlFor={inputId}>{label}</label>
       {description && <div id={descriptionId}>{description}</div>}
+      <div className="prompt-toolbar" role="group" aria-label="Быстрые вставки">
+        <button type="button" disabled={Boolean(value)} onClick={() => insert(example)}>Загрузить пример</button>
+        {snippets.map(([name, text]) => <button type="button" key={name} onClick={() => insert(text)}>{name}</button>)}
+      </div>
       <div className="prompt-editor">
         <div ref={overlayRef} className="prompt-editor__overlay" aria-hidden="true">
           {tokens.map((token, index) => (
@@ -41,6 +69,7 @@ export default function PromptEditor({
         </div>
         <textarea
           {...props}
+          ref={inputRef}
           id={inputId}
           className="prompt-editor__input"
           value={value}

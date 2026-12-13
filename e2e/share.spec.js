@@ -75,6 +75,7 @@ test('публикация и открытие ссылки в изолиров�
     await dialog.getByRole('button', { name: 'Редактировать' }).click();
     await page.getByLabel(/Опубликовать в каталоге/).check();
     await dialog.getByRole('button', { name: 'Сохранить шаблон' }).click();
+    await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: title, exact: true }).click();
     await dialog.getByRole('button', { name: 'Поделиться' }).click();
     await expect(page.getByRole('status')).toContainText('Ссылка скопирована');

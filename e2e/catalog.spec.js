@@ -49,6 +49,29 @@ test('клавиатура открывает карточку и Escape зак�
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
+test('раздел исследований открывает список работ из учебного файла', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Исследования', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Исследования' })).toBeVisible();
+  await page.getByText('Форматирование и структура (20)').click();
+  await expect(page.getByRole('link', { name: /2504\.02052/ })).toHaveAttribute('href', 'https://arxiv.org/pdf/2504.02052');
+});
+
+test('чужой шаблон можно добавить в избранное и удалить оттуда', async ({ page }) => {
+  await register(page);
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+  await page.getByRole('button', { name: 'Разбор сложной темы', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'В избранное' }).click();
+  await expect(page.getByRole('status')).toContainText('Добавлено в избранное');
+  await page.getByRole('button', { name: 'Закрыть' }).click();
+  await page.getByRole('button', { name: 'Избранное', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Разбор сложной темы', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Разбор сложной темы', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Убрать из избранного' }).click();
+  await expect(page.getByRole('status')).toContainText('Удалено из избранного');
+});
+
 test('обязательные поля не позволяют сохранить пустой шаблон', async ({ page }) => {
   await register(page);
   await page.getByRole('button', { name: 'Создать шаблон' }).first().click();

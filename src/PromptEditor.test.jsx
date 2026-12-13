@@ -1,12 +1,29 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PromptEditor from './PromptEditor.jsx';
 
 afterEach(cleanup);
 
 describe('PromptEditor', () => {
+  it('inserts examples and replaces the selection with a highlighted snippet', async () => {
+    function Controlled() {
+      const [value, setValue] = useState('');
+      return <PromptEditor value={value} onChange={setValue} maxLength={300}/>;
+    }
+    render(<Controlled />);
+    const input = screen.getByLabelText('Prompt');
+    const load = screen.getByRole('button', { name: 'Загрузить пример' });
+    fireEvent.click(load);
+    expect(input.value).toContain('## Задача');
+    expect(load.disabled).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    input.select();
+    fireEvent.click(screen.getByRole('button', { name: 'Разделитель' }));
+    expect(input.value).toBe('\n---\n');
+    expect(document.querySelector('.prompt-editor__token--operator').textContent).toBe('---\n');
+  });
   it('renders accessible labels, descriptions and inert highlighted text', () => {
     const value = '## Heading\nHello {{name}} <img src=x> `code`';
     const { container } = render(<PromptEditor id="prompt" label="Your prompt" description="Enter a prompt" aria-describedby="hint" value={value} required />);
